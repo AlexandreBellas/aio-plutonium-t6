@@ -1,368 +1,282 @@
 #!/bin/bash
 
-PLUTONIUM_DIRECTORY=/t6server/plutonium
-SERVER_DIRECTORY=/t6server/server
-IW4ADMIN_DIRECTORY=/t6server/admin
-DOWNLOAD_DIRECTORY=/t6server/downloaded_files
-UPDATER_DIRECTORY=/t6server/updater
-STATUS_DIRECTORY=/t6server/status
+# Follows https://plutonium.pw/docs/server/t6/setting-up-a-server/
+# and the launch line in https://github.com/xerxes-at/T6ServerConfigs
 
-# Create Directories (redudant as they are created in the Dockerfile)
-mkdir -p $PLUTONIUM_DIRECTORY \
-         $IW4ADMIN_DIRECTORY \
-         $DOWNLOAD_DIRECTORY \
-         $UPDATER_DIRECTORY \
-         $SERVER_DIRECTORY \
-         $STATUS_DIRECTORY
+GAME_DIRECTORY="${GAME_DIRECTORY:-/t6server/T6}"
+PLUTONIUM_DIRECTORY="${PLUTONIUM_DIRECTORY:-/t6server/plutonium}"
+IW4ADMIN_DIRECTORY="${IW4ADMIN_DIRECTORY:-/t6server/admin}"
+DOWNLOAD_DIRECTORY="${DOWNLOAD_DIRECTORY:-/t6server/downloaded_files}"
+STATUS_DIRECTORY="${STATUS_DIRECTORY:-/t6server/status}"
+CONFIG_ZIP_URL="https://github.com/xerxes-at/T6ServerConfigs/archive/refs/heads/master.zip"
+
+mkdir -p "$GAME_DIRECTORY" \
+         "$PLUTONIUM_DIRECTORY" \
+         "$IW4ADMIN_DIRECTORY" \
+         "$DOWNLOAD_DIRECTORY" \
+         "$STATUS_DIRECTORY"
 
 ################################################################################
-#                          Server Files Provisioning                           #
+#                             Game files                                       #
 ################################################################################
 
-## Download Server Files 
-echo "Checking plutonium server files, please wait..."
-
-if [ -e $STATUS_DIRECTORY/.sv_files_downloaded ]; then
-    echo "Server files already downloaded!"
-else
-    echo "Downloading server files..."
-    wget https://vault.our-space.xyz/ATOM/T6-Server.zip -O $DOWNLOAD_DIRECTORY/T6-Server.zip -q --show-progress
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "Server files downloaded successfully!"
-        touch $STATUS_DIRECTORY/.sv_files_downloaded
-    else
-        echo "Command failed"
-        exit 1
-    fi
+# The guide expects your own Black Ops II install. This image does not download it.
+if [ ! -d "$GAME_DIRECTORY/zone" ]; then
+    echo "No game files in $GAME_DIRECTORY (missing zone/)."
+    echo "Copy your Black Ops II folder there before starting the container."
+    echo "Guide: https://plutonium.pw/docs/server/t6/setting-up-a-server/"
+    exit 1
 fi
 
-## Extract Server Files
-if [ -e $STATUS_DIRECTORY/.sv_files_extracted ]; then
-    echo "Server files already extracted!"
-else
-    echo "Extracting server files..."
-    unzip -o $DOWNLOAD_DIRECTORY/T6-Server.zip -d $DOWNLOAD_DIRECTORY/
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "Server files extracted successfully!"
-        touch $STATUS_DIRECTORY/.sv_files_extracted
-    else
-        echo "Command failed"
-        exit 1
-    fi
-fi
-
-# Remove the downloaded Zip file [WIP]
-# rm $DOWNLOAD_DIRECTORY/T6-Server.zip
-
-# Copy Server Files
-if [ -e $STATUS_DIRECTORY/.sv_files_copied ]; then
-    echo "Server files already copied!"
-else
-    echo "Copying server files..."
-
-    # Copy the files to the destination directory
-
-    echo "Copying /Plutonium files..."
-    cp -r $DOWNLOAD_DIRECTORY/T6-Server/Plutonium/* $PLUTONIUM_DIRECTORY
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "Server files from /Plutonium copied successfully!"
-    else
-        echo "Command failed"
-        exit 1
-    fi
-    
-    echo "Copying /Server files..."
-    cp -r $DOWNLOAD_DIRECTORY/T6-Server/Server/* $SERVER_DIRECTORY
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "Server files from /Server copied successfully!"
-    else
-        echo "Command failed"
-        exit 1
-    fi
-
-    echo "All server files copied successfully!"
-    touch $STATUS_DIRECTORY/.sv_files_copied
-fi
-
-# Remove the downloaded Server files [WIP]
-# rm -rf $DOWNLOAD_DIRECTORY/T6-Server
-
-
 ################################################################################
-#                             Updater Provisioning                             #
+#                             Wine prefix                                      #
 ################################################################################
 
-echo "Running updater..."
-# Use checkupdater.sh to download the latest updater and run it
-bash /t6server/check_updater.sh
-echo "Updater finished!"
-
-
-################################################################################
-#                   Server Configuration Files Provisioning                    #
-################################################################################
-
-# Download the Server Configuration Files
-if [ -e $STATUS_DIRECTORY/.sv_cfg_files_downloaded ]; then
-    echo "Server config files already downloaded!"
-else
-    echo "Downloading server config files..."
-    wget https://github.com/xerxes-at/T6ServerConfigs/archive/master.zip -O $DOWNLOAD_DIRECTORY/server_configs.zip -q --show-progress
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "Server files downloaded successfully!"
-        touch $STATUS_DIRECTORY/.sv_cfg_files_downloaded
-    else
-        echo "Command failed"
-        exit 1
-    fi
-fi
-
-# Extract the Server Config Files
-if [ -e $STATUS_DIRECTORY/.sv_cfg_files_extracted ]; then
-    echo "Server config files already extracted!"
-else
-    echo "Extracting server config files..."
-    unzip -o $DOWNLOAD_DIRECTORY/server_configs.zip -d $DOWNLOAD_DIRECTORY/server_configs/
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "Server files extracted successfully!"
-        touch $STATUS_DIRECTORY/.sv_cfg_files_extracted
-    else
-        echo "Command failed"
-        exit 1
-    fi
-fi
-
-# Copy the Server Config Files
-if [ -e $STATUS_DIRECTORY/.sv_cfg_files_copied ]; then
-    echo "Server config files already copied!"
-else
-    echo "Copying server config files..."
-
-    # Locate config files
-    t6_path=$(find "$DOWNLOAD_DIRECTORY/server_configs/" -type d -name "t6")
-    mp_cfg="$t6_path/dedicated.cfg"
-    zm_cfg="$t6_path/dedicated_zm.cfg"
-    gs_path="$t6_path/gamesettings/"
-
-    # Copy Multiplayer config file
-    if [ -z "$mp_cfg" ]; then
-        echo "File not found: '$mp_cfg'"
-    else
-        # Copy the file to the destination directory
-        cp "$mp_cfg" "/t6server/server/Multiplayer/main/dedicated.cfg"
-        echo "File '$mp_cfg' found and copied to: '/t6server/server/Multiplayer/main/dedicated.cfg'"
-    fi
-
-    # Copy Zombie config file
-    if [ -z "$zm_cfg" ]; then
-        echo "File not found: '$zm_cfg'"
-    else
-        # Copy the file to the destination directory
-        cp "$zm_cfg" "/t6server/server/Zombie/main/dedicated_zm.cfg"
-        echo "File '$zm_cfg' found and copied to: '/t6server/server/Zombie/main/dedicated_zm.cfg'"
-    fi
-
-    # Copy Game Settings files
-    if [ -z "$gs_path" ]; then
-        echo "Directory not found: '$gs_path'"
-    else
-        # Copy the file to the destination directory
-        cp -r "$gs_path" "/t6server/plutonium/storage/t6/gamesettings/"
-        echo "Directory '$gs_path' found and copied to: '/t6server/plutonium/storage/t6/'"
-    fi
-
-    touch $STATUS_DIRECTORY/.sv_cfg_files_copied
-fi
-
-
-################################################################################
-#                             Wine Provisioning                                #
-################################################################################
-
-# Output Current Wine Version
-echo "Current Wine Version:"
+echo "Wine version:"
 wine --version
 
-# rm -rf /root/.wine
-# If .wine directory doesn't exist, copy backup
-if [ ! -d /root/.wine ];  then
-    echo "Wineprefix not found, initialiizing wine" && winecfg && /usr/sbin/winetricks
-    echo "Configured Succesfully"
+if [ ! -d /root/.wine ]; then
+    echo "Creating wine prefix..."
+    WINEDLLOVERRIDES="mscoree=d;mshtml=d" xvfb-run -a wineboot -u
+fi
+
+APPDATA_LOCAL="/root/.wine/drive_c/users/root/AppData/Local"
+if [ ! -d "$APPDATA_LOCAL" ]; then
+    APPDATA_LOCAL=$(find /root/.wine/drive_c/users -type d -path '*/AppData/Local' | head -n 1)
+fi
+mkdir -p "$APPDATA_LOCAL" "$PLUTONIUM_DIRECTORY"
+if [ -d "$APPDATA_LOCAL/Plutonium" ] && [ ! -L "$APPDATA_LOCAL/Plutonium" ]; then
+    cp -a "$APPDATA_LOCAL/Plutonium/." "$PLUTONIUM_DIRECTORY/"
+    rm -rf "$APPDATA_LOCAL/Plutonium"
+fi
+ln -sfn "$PLUTONIUM_DIRECTORY" "$APPDATA_LOCAL/Plutonium"
+
+################################################################################
+#                             Plutonium launcher                               #
+################################################################################
+
+echo "Updating Plutonium..."
+bash /t6server/check_updater.sh
+if [ ! -f "$PLUTONIUM_DIRECTORY/bin/plutonium-bootstrapper-win32.exe" ]; then
+    echo "Plutonium bootstrapper is missing from $PLUTONIUM_DIRECTORY/bin."
+    exit 1
+fi
+
+################################################################################
+#                             T6 config files                                  #
+################################################################################
+
+# Guide: everything except localappdata goes in the game folder.
+# localappdata/Plutonium goes in %LOCALAPPDATA%\Plutonium.
+if [ -e "$STATUS_DIRECTORY/.sv_cfg_files_installed" ]; then
+    echo "Server config files already installed."
 else
-    winecfg
-fi;
+    echo "Downloading T6 config files..."
+    if ! wget "$CONFIG_ZIP_URL" -O "$DOWNLOAD_DIRECTORY/server_configs.zip" -q --show-progress; then
+        echo "Failed to download T6 config files."
+        exit 1
+    fi
 
-# echo "before setting virtual server"
-# # Setup Virtual Screen 
-# Xvfb :0 -screen 0 1024x768x16 -nolisten unix
-# export DISPLAY=:0.0
-# export WINEDEBUG=fixme-all
-# echo "after setting virtual server"
+    rm -rf "$DOWNLOAD_DIRECTORY/server_configs"
+    if ! unzip -o "$DOWNLOAD_DIRECTORY/server_configs.zip" -d "$DOWNLOAD_DIRECTORY/server_configs"; then
+        echo "Failed to extract T6 config files."
+        exit 1
+    fi
 
+    cfg_root=$(find "$DOWNLOAD_DIRECTORY/server_configs" -mindepth 1 -maxdepth 1 -type d -name 'T6ServerConfigs-*' | head -n 1)
+    if [ -z "$cfg_root" ] || [ ! -d "$cfg_root/localappdata/Plutonium" ]; then
+        echo "T6 config archive layout was not recognized."
+        exit 1
+    fi
+
+    find "$cfg_root" -mindepth 1 -maxdepth 1 ! -name localappdata -exec cp -a {} "$GAME_DIRECTORY/" \;
+    cp -a "$cfg_root/localappdata/Plutonium/." "$PLUTONIUM_DIRECTORY/"
+    touch "$STATUS_DIRECTORY/.sv_cfg_files_installed"
+    echo "T6 config files installed."
+fi
 
 ################################################################################
-#                             Server Provisioning                              #
+#                             Server mode                                      #
 ################################################################################
 
-MODE_PATH=""
-MODE=""
-CFG=""
-
-# Define Server Mode
-# Default Mode is Zombie ('t6mp' -> Multiplayer | 't6zm' -> Zombie)
 if [ "$SERVER_MODE" = "Multiplayer" ]; then
-    echo "Server mode is Multiplayer!"
-    MODE_PATH="/t6server/server/Multiplayer"
-    MODE="t6mp"
+    echo "Server mode is Multiplayer."
+    SERVER_MODE_BIN="t6mp"
     CFG="dedicated.cfg"
-    CFG_PATH="$MODE_PATH/main/$CFG"
-    ln -sf /t6server/server/zone /t6server/server/Multiplayer/zone
 else
     if [ "$SERVER_MODE" != "Zombie" ]; then
-        echo "Invalid Server Mode! Defaulting to Zombie"
+        echo "Invalid SERVER_MODE. Using Zombie."
     else
-        echo "Server mode is Zombie!"
+        echo "Server mode is Zombie."
     fi
-    MODE="t6zm"
-    MODE_PATH="/t6server/server/Zombie"
+    SERVER_MODE_BIN="t6zm"
     CFG="dedicated_zm.cfg"
-    CFG_PATH="$MODE_PATH/main/$CFG"
-    ln -sf /t6server/server/zone /t6server/server/Zombie/zone
 fi
 
-# Define if server will run in LAN mode
-if [ "$LAN_MODE" = "true" ]; then
-    LAN="-lan"
-else
-    LAN=""
+CFG_PATH="$PLUTONIUM_DIRECTORY/storage/t6/$CFG"
+if [ ! -f "$CFG_PATH" ]; then
+    echo "Config not found: $CFG_PATH"
+    exit 1
 fi
 
-# Apply specific configs from environment variables to the dedicated configuration file [WIP]
-
-# Set max clients of the server
-if [ ! -z "$SERVER_MAX_CLIENTS" ]&& [ ! -e $STATUS_DIRECTORY/.server_config_file_max_clients_modified ]; then
-    echo "Setting server max clients to: '$SERVER_MAX_CLIENTS'"
-    sed -i "s/\(sv_maxclients \)[0-9]/\1$SERVER_MAX_CLIENTS/" "$CFG_PATH"
-    touch $STATUS_DIRECTORY/.server_config_file_max_clients_modified
+if [ "$LAN_MODE" != "true" ] && { [ -z "$SERVER_KEY" ] || [ "$SERVER_KEY" = "YOUR_KEY_HERE" ]; }; then
+    echo "Set SERVER_KEY from https://platform.plutonium.pw/serverkeys"
+    exit 1
 fi
 
-# Set server RCON password
-if [ ! -z "$SERVER_RCON_PASSWORD" ] && [ ! -e $STATUS_DIRECTORY/.server_config_file_rcon_password_modified ]; then
-    echo "Setting server rcon password to: '$SERVER_RCON_PASSWORD'"
-    sed -i "s/\(rcon_password \)\"[^\"]*\"/\1\"$SERVER_RCON_PASSWORD\"/" "$CFG_PATH"
-    touch $STATUS_DIRECTORY/.server_config_file_rcon_password_modified
+# Replace the first uncommented dvar line, or append it.
+set_cfg_line() {
+    local file="$1"
+    local key="$2"
+    local value="$3"
+    local tmp
+    tmp=$(mktemp)
+    awk -v key="$key" -v value="$value" '
+        $0 ~ "^" key "([[:space:]]|$)" {
+            if (!done) {
+                print key " " value
+                done = 1
+                next
+            }
+        }
+        { print }
+        END {
+            if (!done) {
+                print key " " value
+            }
+        }
+    ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
+if [ -n "$SERVER_MAX_CLIENTS" ] && [ ! -e "$STATUS_DIRECTORY/.server_config_file_max_clients_modified" ]; then
+    echo "Setting sv_maxclients to $SERVER_MAX_CLIENTS"
+    set_cfg_line "$CFG_PATH" "sv_maxclients" "$SERVER_MAX_CLIENTS"
+    touch "$STATUS_DIRECTORY/.server_config_file_max_clients_modified"
 fi
 
-# Set server map rotation
-if [ ! -z "$SERVER_MAP_ROTATION" ] && [ ! -e $STATUS_DIRECTORY/.server_config_file_zm_map_rotation_modified ]; then
-    echo "Setting server rotation to: '$SERVER_MAP_ROTATION'"
-    sed -i "/\/\/Classic\/TranZit Maps rotation/ {
-        n; s/^\(.*\)$/\/\/\1/; n; a\\
-        $SERVER_MAP_ROTATION
-    }" "$CFG_PATH"
-    touch $STATUS_DIRECTORY/.server_config_file_zm_map_rotation_modified
+if [ -n "$SERVER_RCON_PASSWORD" ] && [ ! -e "$STATUS_DIRECTORY/.server_config_file_rcon_password_modified" ]; then
+    echo "Setting rcon_password."
+    set_cfg_line "$CFG_PATH" "rcon_password" "\"$SERVER_RCON_PASSWORD\""
+    touch "$STATUS_DIRECTORY/.server_config_file_rcon_password_modified"
 fi
 
-# Set server password
-if [ ! -z "$SERVER_PASSWORD" ] && [ ! -e $STATUS_DIRECTORY/.server_config_file_password_modified ]; then
-    echo "Setting server password to: '$SERVER_PASSWORD'"
-    sed -i "s/\(g_password \)\"[^\"]*\"/\1\"$SERVER_PASSWORD\"/" "$CFG_PATH"
-    touch $STATUS_DIRECTORY/.server_config_file_password_modified
+if [ -n "$SERVER_PASSWORD" ] && [ ! -e "$STATUS_DIRECTORY/.server_config_file_password_modified" ]; then
+    echo "Setting g_password."
+    set_cfg_line "$CFG_PATH" "g_password" "\"$SERVER_PASSWORD\""
+    touch "$STATUS_DIRECTORY/.server_config_file_password_modified"
 fi
 
-
-################################################################################
-#                             IW4Admin Provisioning                            #
-################################################################################
-
-# Define IW4Admin Logs Directory
-LOGS_DIR="$PLUTONIUM_DIRECTORY/storage/t6/logs/"
-
-echo "Checking IW4Admin files..."
-
-# Download IW4Admin
-if [ -e $STATUS_DIRECTORY/.admin_files_downloaded ]; then
-    echo "IW4Admin files already downloaded!"
-else
-    echo "Downloading IW4Admin files..."
-    curl -s https://api.github.com/repos/RaidMax/IW4M-Admin/releases \
-        | grep -m 1 "browser_download_url" \
-        | cut -d : -f 2,3 \
-        | tr -d \" \
-        | wget -qi - -P $DOWNLOAD_DIRECTORY
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "IW4Admin files downloaded successfully!"
-        touch $STATUS_DIRECTORY/.admin_files_downloaded
+if [ -n "$SERVER_MAP_ROTATION" ] && [ ! -e "$STATUS_DIRECTORY/.server_config_file_zm_map_rotation_modified" ]; then
+    echo "Setting sv_maprotation."
+    if [[ "$SERVER_MAP_ROTATION" == sv_maprotation\ * ]]; then
+        rotation_value="${SERVER_MAP_ROTATION#sv_maprotation }"
     else
-        echo "Command failed"
+        rotation_value="\"$SERVER_MAP_ROTATION\""
+    fi
+    set_cfg_line "$CFG_PATH" "sv_maprotation" "$rotation_value"
+    touch "$STATUS_DIRECTORY/.server_config_file_zm_map_rotation_modified"
+fi
+
+# IW4MAdmin needs a unique g_log and g_logSync 2.
+# https://plutonium.pw/docs/server/t6/setting-up-a-server/#5-optional-install-a-server-management-tool-iw4madmin
+if [ ! -e "$STATUS_DIRECTORY/.server_config_file_log_modified" ]; then
+    set_cfg_line "$CFG_PATH" "g_logSync" "2"
+    if [ -n "$SERVER_LOG" ]; then
+        set_cfg_line "$CFG_PATH" "g_log" "\"$SERVER_LOG\""
+    fi
+    touch "$STATUS_DIRECTORY/.server_config_file_log_modified"
+fi
+
+################################################################################
+#                     Slim game folder (optional, section 4)                   #
+################################################################################
+
+if [ "$SLIM_GAME_FILES" = "true" ] && [ ! -e "$STATUS_DIRECTORY/.game_files_slimmed" ]; then
+    echo "Removing players, sound, and video folders."
+    rm -rf "$GAME_DIRECTORY/players" "$GAME_DIRECTORY/sound" "$GAME_DIRECTORY/video"
+
+    if [ -d "$GAME_DIRECTORY/zone" ]; then
+        echo "Keeping only zone/all and zone/english, and only mp/zm files."
+        find "$GAME_DIRECTORY/zone" -mindepth 1 -maxdepth 1 -type d ! -name all ! -name english -exec rm -rf {} +
+        for lang in all english; do
+            lang_dir="$GAME_DIRECTORY/zone/$lang"
+            if [ -d "$lang_dir" ]; then
+                find "$lang_dir" -type f -name '*.ipak' -delete
+                find "$lang_dir" -type f ! -iname '*mp*' ! -iname '*zm*' -delete
+            fi
+        done
+    fi
+    touch "$STATUS_DIRECTORY/.game_files_slimmed"
+fi
+
+################################################################################
+#                             IW4MAdmin                                        #
+################################################################################
+
+if [ -e "$STATUS_DIRECTORY/.admin_files_extracted" ]; then
+    echo "IW4MAdmin already installed."
+else
+    echo "Downloading IW4MAdmin..."
+    asset_url=$(curl -fsSL https://api.github.com/repos/RaidMax/IW4M-Admin/releases/latest \
+        | grep -oE 'https://[^"]+\.zip' \
+        | grep -i 'IW4MAdmin' \
+        | head -n 1)
+    if [ -z "$asset_url" ]; then
+        echo "Could not find an IW4MAdmin zip on the latest GitHub release."
         exit 1
     fi
-fi
-
-# Extract IW4Admin
-if [ -e $STATUS_DIRECTORY/.admin_files_extracted ]; then
-    echo "IW4Admin files already extracted!"
-else
-    echo "Extracting IW4Admin files..."
-    unzip -o $DOWNLOAD_DIRECTORY/IW4MAdmin-*.zip -d $IW4ADMIN_DIRECTORY
-    # Check the exit status
-    if [ $? -eq 0 ]; then
-        echo "IW4Admin files extracted successfully!"
-        touch $STATUS_DIRECTORY/.admin_files_extracted
-    else
-        echo "Command failed"
+    if ! wget -O "$DOWNLOAD_DIRECTORY/IW4MAdmin.zip" "$asset_url" -q --show-progress; then
+        echo "Failed to download IW4MAdmin."
         exit 1
     fi
+    if ! unzip -o "$DOWNLOAD_DIRECTORY/IW4MAdmin.zip" -d "$IW4ADMIN_DIRECTORY"; then
+        echo "Failed to extract IW4MAdmin."
+        exit 1
+    fi
+    touch "$STATUS_DIRECTORY/.admin_files_extracted"
 fi
 
-# Give execute permissions to IW4Admin
-chmod +x $IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh
+if [ ! -f "$IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh" ]; then
+    echo "StartIW4MAdmin.sh is missing."
+    exit 1
+fi
+chmod +x "$IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh"
 
 ################################################################################
-#                             Server Launching                                #
+#                             Launch                                           #
 ################################################################################
 
-# Remove deleted screen sessions
+WINE_GAME_PATH=$(winepath -w "$GAME_DIRECTORY")
+
+{
+    echo '#!/bin/bash'
+    printf 'cd %q || exit 1\n' "$PLUTONIUM_DIRECTORY"
+    echo 'args=('
+    printf '    bin/plutonium-bootstrapper-win32.exe\n'
+    printf '    %q\n' "$SERVER_MODE_BIN" "$WINE_GAME_PATH"
+    echo '    -dedicated'
+    if [ "$LAN_MODE" = "true" ]; then
+        echo '    -lan'
+    fi
+    printf '    +set key %q\n' "$SERVER_KEY"
+    printf '    +set fs_game %q\n' "$SERVER_MOD"
+    printf '    +set net_port %q\n' "$SERVER_PORT"
+    printf '    +exec %q\n' "$CFG"
+    echo '    +map_rotate'
+    echo ')'
+    cat << 'EOF'
+while true; do
+    echo "Starting: ${args[*]}"
+    xvfb-run -a wine "${args[@]}"
+    echo "Server stopped. Restarting in 5 seconds."
+    sleep 5
+done
+EOF
+} > /t6server/start-server.sh
+chmod +x /t6server/start-server.sh
+
 screen -wipe
+screen -S plutonium-server -dm bash /t6server/start-server.sh
+screen -S admin-panel -dm bash -c "cd \"$IW4ADMIN_DIRECTORY\" && ./StartIW4MAdmin.sh"
 
-# Launch Plutonium BO2 Server
-if [ -e $PLUTONIUM_DIRECTORY/bin/plutonium-bootstrapper-win32.exe ]; then
-    echo "Plutonium files exist!"
-    echo "Starting server..."
-    # Replace Startup Variables
-    STARTUP="$PLUTONIUM_DIRECTORY/bin/plutonium-bootstrapper-win32.exe $MODE $MODE_PATH -dedicated $LAN +start_map_rotate +set key $SERVER_KEY +set net_port $SERVER_PORT +set sv_config $CFG"
-    echo "Running ${STARTUP}"
-
-    # Run the Server (detached on a screen named plutonium-server)
-    # ( cd $PLUTONIUM_DIRECTORY && pkill Xvfb || true && exec xvfb-run wine ${STARTUP} )
-    ( cd $PLUTONIUM_DIRECTORY && pkill Xvfb || true && screen -S plutonium-server -dm bash -c "exec xvfb-run wine ${STARTUP}" )
-    # ( cd $PLUTONIUM_DIRECTORY && pkill Xvfb || true && screen -S plutonium-server -dm bash -c "exec xvfb-run wine /t6server/plutonium/bin/plutonium-bootstrapper-win32.exe t6zm /t6server/server/Zombie -dedicated -lan +start_map_rotate +set key YOUR_KEY_HERE +set net_port 4976 +set sv_config dedicated_zm.cfg" )
-else
-    echo "Missing Plutonium files!! Add them manually!"
-    exit 1
-fi
-
-# Launch IW4Admin
-if [ -e $IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh ]; then
-    echo "IW4Admin files exist!"
-    echo "Starting IW4Admin..."
-    # Replace Startup Variables
-    echo "Running $IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh"
-
-    # Run IW4Admin (detached on a screen named admin-panel)
-    # ( cd $IW4ADMIN_DIRECTORY && $IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh )
-    ( cd $IW4ADMIN_DIRECTORY && screen -S admin-panel -dm bash -c "$IW4ADMIN_DIRECTORY/StartIW4MAdmin.sh" )
-else
-    echo "Missing IW4Admin files!! Add them manually!"
-    exit 1
-fi
-
-# Keep the container alive
 tail -f /dev/null

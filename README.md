@@ -2,9 +2,9 @@
 
 [![Docker Image Build](https://github.com/thejcpalma/aio-plutonium-t6/actions/workflows/docker-image.yml/badge.svg?branch=main)](https://github.com/thejcpalma/aio-plutonium-t6/actions/workflows/docker-image.yml/badge.svg?branch=main) [![Docker Build and Publish](https://github.com/thejcpalma/aio-plutonium-t6/actions/workflows/docker-publish.yml/badge.svg?branch=main)](https://github.com/thejcpalma/aio-plutonium-t6/actions/workflows/docker-publish.yml)
 
-Files Used to Build and run a [Plutonium](https://plutonium.pw) Server and a [IW4Admin](https://github.com/RaidMax/IW4M-Admin) Panel in docker
+Files used to build and run a [Plutonium](https://plutonium.pw) T6 server and an [IW4MAdmin](https://github.com/RaidMax/IW4M-Admin) panel in Docker.
 
-This is intended to make hosting a ~lan~ server easier and faster, removing the worry of making your own full installation from scratch.
+Setup follows the current [T6 server guide](https://plutonium.pw/docs/server/t6/setting-up-a-server/): your own Black Ops II files, the official launcher, and the [T6 config files](https://github.com/xerxes-at/T6ServerConfigs).
 
 > Trust me bro, I've been there. :sunglasses:
 
@@ -48,8 +48,20 @@ docker volume create aio-plutonium-t6
 ```
 > **Note:** We first remove the volume if it exists, to avoid any errors. Be careful when using this command, as it will remove any data stored in the volume.
 
+### 2. Game files
 
-### 2. Launching the server
+The container does not download the game. Copy your Black Ops II install into the volume at `/t6server/T6` (the folder that contains `zone/`).
+
+```bash
+docker run --rm \
+  -v aio-plutonium-t6:/t6server \
+  -v "/path/to/Call of Duty Black Ops II":/game:ro \
+  alpine sh -c "mkdir -p /t6server/T6 && cp -a /game/. /t6server/T6"
+```
+
+`video`, `sound`, `.ipak`, and singleplayer files are optional. Set `SLIM_GAME_FILES=true` to delete them on first boot, matching section 4 of the guide. That delete is permanent for the copy inside the volume.
+
+### 3. Launching the server
 
 Now that we have our volume created, we can launch the server.
 
@@ -104,7 +116,7 @@ docker run -d --name aio-plutonium-t6-server \
               -e LAN_MODE="true" \
               -e SERVER_RCON_PASSWORD="admin" \
               -e SERVER_MAX_CLIENTS="8" \
-              -e SERVER_MAP_ROTATION='sv_maprotation "exec zm_classic_transit.cfg map zm_transit"' \
+              -e SERVER_MAP_ROTATION='sv_maprotation "execgts zm_classic_transit.cfg map zm_transit"' \
               -e SERVER_PASSWORD="1234"
 ```
 
@@ -125,7 +137,7 @@ Breakdown of the parameters used in the `docker run` command:
 
 
 
-### 3. Setup IW4MAdmin
+### 4. Setup IW4MAdmin
 
 Now that we have our container up and running, if everything went well, we have 2 `screen` processes running in the background, one with the game server (named `plutonium-server`) and another with the admin panel (`admin-panel`).
 
@@ -161,10 +173,9 @@ The following is a list of all the environment variables that will break your se
 
 | **Environment Variable**    | **Default Value**            |
 |-----------------------------|------------------------------|
+| `GAME_DIRECTORY`            | /t6server/T6                 |
 | `PLUTONIUM_DIRECTORY`       | /t6server/plutonium          |
-| `SERVER_DIRECTORY`          | /t6server/server             |
 | `IW4ADMIN_DIRECTORY`        | /t6server/admin              |
-| `UPDATER_DIRECTORY`         | /t6server/updater            |
 | `DOWNLOAD_DIRECTORY`        | /t6server/downloaded_files   |
 | `STATUS_DIRECTORY`          | /t6server/status             |
 
@@ -190,6 +201,9 @@ The following is a list of all the environment variables that you can change.
 | `SERVER_MAP_ROTATION`       |                                 | String to set the map rotation. (Leave blank for default).                                                       |
 | `SERVER_RCON_PASSWORD`      | admin                           | The password for your server's RCON. (Leave blank for default, which is `admin`).                                |
 | `SERVER_PASSWORD`           |                                 | The password for your server. (No password is the default value).                                                |
+| `SERVER_MOD`                |                                 | `fs_game` mod name. Leave blank for no mod.                                                                      |
+| `SERVER_LOG`                |                                 | `g_log` filename. Leave blank to keep the config default (`games_zm.log` or `games_mp.log`). Must be unique per server. |
+| `SLIM_GAME_FILES`           | false                           | Set to `true` once to delete unneeded game files, as in section 4 of the guide.                                  |
 | `ADMIN_PORT`                | 1624                            | The port your admin panel will run on (admin panel protocol must be TCP).                                        |
 
 * `SERVER_MAP_ROTATION`
@@ -199,7 +213,7 @@ You can change it to whatever you want, but it must be a valid string of command
 
 Bellow is an example of a valid string of commands:
  ```
- 'sv_maprotation "exec zm_classic_transit.cfg map zm_transit exec zm_classic_tomb.cfg map zm_tomb exec zm_classic_prison.cfg map zm_prison"'
+ 'sv_maprotation "execgts zm_classic_transit.cfg map zm_transit execgts zm_classic_tomb.cfg map zm_tomb execgts zm_classic_prison.cfg map zm_prison"'
  ```
 
 * `SERVER_PORT`
@@ -222,7 +236,7 @@ So if you mapped the port `1625` in the `-p <admin_panel_host_port>:1625/tcp` pa
 Projects used in this repository:
 - [Plutonium](https://plutonium.pw) for the game server files.
 - [RaidMax](https://github.com/RaidMax)/[IW4Admin](https://github.com/RaidMax/IW4M-Admin) for the admin panel.
-- [mxve](https://github.com/mxve)/[plutonium-updater.rs](https://github.com/mxve/plutonium-updater.rs) for the plutonium updater.
+- [Plutonium launcher](https://cdn.plutonium.pw/updater/plutonium.exe) (`plutonium.exe -update-only`) for the server binaries.
 - [xerxes-at](https://github.com/xerxes-at)/[T6ServerConfigs](https://github.com/xerxes-at/T6ServerConfigs) for the server configuration files.
 
 

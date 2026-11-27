@@ -1,0 +1,25 @@
+# Compose reads .env for ${SERVER_PORT} and ${ADMIN_PORT}.
+# env_file passes the same file into the container. .env is gitignored.
+
+services:
+  t6:
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "${SERVER_PORT}:${SERVER_PORT}/udp"
+      - "${ADMIN_PORT}:${ADMIN_PORT}/tcp"
+    volumes:
+      - t6server:/t6server
+      - ${GAME_HOST_PATH}:/t6server/T6
+    restart: unless-stopped
+
+  # playit:
+  #   image: ghcr.io/playit-cloud/playit-agent:1.0
+  #   network_mode: host
+  #   environment:
+  #     - SECRET_KEY=${PLAYIT_SECRET_KEY}
+
+volumes:
+  t6server:
+    name: aio-plutonium-t6
